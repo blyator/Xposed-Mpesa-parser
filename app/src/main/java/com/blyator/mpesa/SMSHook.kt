@@ -1,9 +1,9 @@
 package com.blyator.mpesa
 
+import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
 import android.telephony.SmsMessage
-import android.util.Log
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -12,11 +12,9 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 /**
  * Hooks BroadcastReceiver.onReceive and watches for inbound SMS broadcasts.
  * Reads the message non-destructively (we do NOT call setResultData / abort —
- * the user still sees the SMS normally). M-PESA messages are parsed and POSTed.
+ * the user still sees the SMS normally). Wallet SMS are handed to our app.
  */
 object SMSHook {
-
-    const val TAG = "MPESA"
 
     // Only SMS_DELIVER: it is delivered exactly ONCE, to the default SMS app's
     // main process. SMS_RECEIVED, by contrast, fans out to every app holding the
@@ -109,7 +107,7 @@ object SMSHook {
         }
         if (body.isBlank()) return
 
-        if (!isMpesa(sender)) return
+        if (!SmsText.isWatchedSender(sender)) return
 
         // Dedup
         val hash = (sender + "|" + body).hashCode()
@@ -122,29 +120,27 @@ object SMSHook {
 
         val timestamp = runCatching { messages[0].timestampMillis }
             .getOrDefault(System.currentTimeMillis())
+        val direction = SmsText.direction(body)
+        XposedBridge.log("[MPESA] captured from=$sender direction=$direction")
 
-        Log.i(TAG, "M-PESA from=$sender : $body")
-        XposedBridge.log("[MPESA] captured from=$sender")
-
-        val parsed = MPesaParser.parse(body, sender, timestamp)
-        if (parsed.type == "failed") {
-            Log.i(TAG, "failure notification — skipped")
-            return
-        }
-        // Always log the full ledger (in + out) to n8n.
-        N8nClient.send(parsed)
-        // Only outgoing spends with a real amount get the categorize notification.
-        if (parsed.direction == "out" && (parsed.amount ?: 0.0) > 0.0) {
-            CategoryNotifier.trigger(parsed)
-        } else {
-            Log.i(TAG, "no notification: direction=${parsed.direction} amount=${parsed.amount} type=${parsed.type}")
-        }
+        val ctx = android.app.AndroidAppHelper.currentApplication() ?: return
+        broadcast(ctx, Cat.ACTION_QUEUE_TXN, body, sender, timestamp, direction)
+        if (direction == "out") broadcast(ctx, Cat.ACTION_SHOW, body, sender, timestamp, direction)
     }
 
-    // only the M-PESA sender ID. Safaricom marketing/airtime SMS come from
-    // other sender IDs ("Safaricom", "SAFARICOM", shortcodes) and must be ignored.
-    private fun isMpesa(sender: String): Boolean {
-        val s = sender.trim().uppercase()
-        return s == "MPESA" || s == "M-PESA"
+    // By action + package: the receivers' intent-filters give the host visibility of our app
+    private fun broadcast(ctx: Context, action: String, body: String, sender: String, ts: Long, direction: String) {
+        try {
+            ctx.sendBroadcast(Intent(action).apply {
+                setPackage(Cat.PKG)
+                addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                putExtra(Cat.EX_RAW, body)
+                putExtra(Cat.EX_SENDER, sender)
+                putExtra(Cat.EX_TS, ts)
+                putExtra(Cat.EX_DIRECTION, direction)
+            })
+        } catch (t: Throwable) {
+            XposedBridge.log("[MPESA] broadcast $action failed: $t")
+        }
     }
 }

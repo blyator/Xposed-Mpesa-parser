@@ -13,6 +13,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0"
+        buildConfigField("String", "SERVER_URL", "\"https://app.blyator.com\"")
     }
 
     buildTypes {
@@ -31,6 +32,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     kotlinOptions {
         jvmTarget = "17"
     }
@@ -45,4 +50,5 @@ dependencies {
     implementation("org.json:json:20240303")
     implementation("androidx.core:core:1.13.1")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
+    testImplementation("junit:junit:4.13.2")
 }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -20,7 +21,7 @@
 
         <meta-data
             android:name="xposeddescription"
-            android:value="Tracks M-PESA SMS, parses txn data, posts to n8n webhook." />
+            android:value="Sends M-PESA and Airtel Money SMS to your server and asks for a category on spends." />
 
         <!-- Minimum Xposed API version (82 = stable LSPosed) -->
         <meta-data
@@ -32,24 +33,33 @@
             android:name="xposedscope"
             android:resource="@array/xposed_scope" />
 
-        <!-- Woken by the SMS hook (host process) to post the categorize
-             notification AS THIS app. Exported so the host broadcast reaches it. -->
+        <activity
+            android:name=".SettingsActivity"
+            android:exported="true"
+            android:label="MPESA Tracker"
+            android:theme="@style/AppTheme">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
+            </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".PickerActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/PickerTheme" />
+
+        <!-- Exported with intent-filters so the host's broadcasts resolve (Android 11+ AppsFilter) -->
         <receiver
             android:name=".ShowCategoryReceiver"
             android:exported="true">
-            <!-- intent-filter grants the host app package visibility of u
-                 (Android 11+ AppsFilter), so its broadcast actually resolves. -->
             <intent-filter>
                 <action android:name="com.blyator.mpesa.action.SHOW_CATEGORIES" />
             </intent-filter>
         </receiver>
 
-        <!-- Category button taps. Not exported — only our own PendingIntents. -->
-        <receiver
-            android:name=".CategoryActionReceiver"
-            android:exported="false" />
-
-        <!-- Woken by host process when n8n POST fails offline; enqueues WorkManager retry. -->
         <receiver
             android:name=".QueueReceiver"
             android:exported="true">
@@ -58,12 +68,15 @@
             </intent-filter>
         </receiver>
 
-        <!-- Foreground service that does the category POST with network access
-             even when the app's background process is otherwise restricted. -->
+        <receiver
+            android:name=".CategoryActionReceiver"
+            android:exported="false" />
+
+        <!-- Expedited work runs as a foreground service before Android 12 -->
         <service
-            android:name=".CategoryPostService"
-            android:exported="false"
-            android:foregroundServiceType="dataSync" />
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
     </application>
 

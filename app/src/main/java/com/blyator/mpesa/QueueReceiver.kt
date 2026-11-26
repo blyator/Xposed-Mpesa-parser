@@ -4,36 +4,21 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
-import androidx.work.workDataOf
-import java.util.concurrent.TimeUnit
 
-/**
- * when n8n POST exhausts its quick retries. Enqueues a WorkManager job constrained to
- * NetworkType.CONNECTED so the txn is delivered once the device comes online.
- */
+// Woken by the host for every wallet SMS; queues the raw text for the server
 class QueueReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Cat.ACTION_QUEUE_TXN) return
-        val payload = intent.getStringExtra(Cat.WK_PAYLOAD) ?: run {
-            Log.w(SMSHook.TAG, "QueueReceiver: missing payload")
-            return
+        val raw = intent.getStringExtra(Cat.EX_RAW) ?: return
+        val sender = intent.getStringExtra(Cat.EX_SENDER).orEmpty()
+        if (!SmsText.isWatchedSender(sender)) return
+        val ts = intent.getLongExtra(Cat.EX_TS, System.currentTimeMillis())
+        try {
+            Outbox.ingest(context.applicationContext, raw, sender, ts)
+            Outbox.schedulePeriodic(context.applicationContext)
+        } catch (t: Throwable) {
+            Log.e(OutboxWorker.TAG, "queue failed: ${t.message}")
         }
-
-        val work = OneTimeWorkRequestBuilder<TxnPostWorker>()
-            .setInputData(workDataOf(Cat.WK_PAYLOAD to payload))
-            .setConstraints(
-                Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .build()
-
-        WorkManager.getInstance(context.applicationContext).enqueue(work)
-        Log.i(SMSHook.TAG, "QueueReceiver: txn queued for retry when online")
     }
 }
