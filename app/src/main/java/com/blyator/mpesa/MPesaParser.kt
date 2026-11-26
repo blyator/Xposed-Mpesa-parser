@@ -36,6 +36,23 @@ object MPesaParser {
     // "from Billy 0712345678" / "to yator 0722..." — capture a name between keyword and number
     private val RE_NAME = Regex("(?:from|to|by)\\s+([A-Za-z][A-Za-z .'-]{1,40}?)\\s+(?:\\+?254\\d{9}|0[17]\\d{8})", RegexOption.IGNORE_CASE)
 
+    private const val PH = "(?:\\+?254\\d{9}|0[17]\\d{8})"
+
+    private val NAME_RES = listOf(
+        Regex("sent to\\s+(.+?)\\s+for account", RegexOption.IGNORE_CASE),
+        Regex("sent to\\s+(.+?)(?:\\s+$PH)?\\s+on\\s+\\d", RegexOption.IGNORE_CASE),
+        Regex("received\\s+Ksh[\\d,.]+\\s+from\\s+(.+?)(?:\\s+$PH)?\\s+on\\s+\\d", RegexOption.IGNORE_CASE),
+        Regex("paid to\\s+(.+?)\\.?\\s+on\\s+\\d", RegexOption.IGNORE_CASE),
+        Regex("cash to\\s+(.+?)\\s+New M-PESA", RegexOption.IGNORE_CASE),
+        Regex("from\\s+\\d+\\s*-\\s*(.+?)\\s+New M-PESA", RegexOption.IGNORE_CASE)
+    )
+
+    private fun extractName(body: String): String? {
+        val raw = NAME_RES.firstNotNullOfOrNull { it.find(body)?.groupValues?.get(1) }
+            ?: RE_NAME.find(body)?.groupValues?.get(1)
+        return raw?.trim()?.trimEnd('.')?.replace(Regex("\\s+"), " ")?.trim()?.ifEmpty { null }
+    }
+
     fun parse(body: String, sender: String, timestamp: Long): MpesaTxn {
         val type = classify(body)
 
@@ -44,7 +61,7 @@ object MPesaParser {
         val amount = firstAmountExcludingBalance(body, balance)
 
         val phone = RE_PHONE.find(body)?.value?.let(::normalizePhone)
-        val name = RE_NAME.find(body)?.groupValues?.get(1)?.trim()?.trimEnd('.')
+        val name = extractName(body)
         val txnId = RE_TXN_ID.find(body)?.groupValues?.get(1)
 
         return MpesaTxn(
@@ -79,9 +96,10 @@ object MPesaParser {
 
         return when {
             // Failure notifications first — must never be classified as real txns.
-            b.startsWith("failed") || b.contains("insufficient funds") -> "failed"
+            b.startsWith("failed") || b.contains("sufficient funds") -> "failed"
             // Directional verbs — describe the actual transaction, win over noun matches.
             b.contains("you have received") || b.contains("you received") -> "receive"
+            b.contains("sent to") && b.contains("for account") -> "paybill"
             b.contains("sent to") || b.contains("you have sent") || b.contains("you sent") -> "send"
             b.contains("withdraw") -> "withdraw"
             // Agent deposit:  balance goes up, money in.
