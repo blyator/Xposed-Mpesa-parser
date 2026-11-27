@@ -34,9 +34,11 @@ object Outbox {
         add(ctx, "post-" + safe(SmsText.key(sender, raw)), PATH_INGEST, body.toString(), ExistingWorkPolicy.KEEP)
     }
 
-    fun pick(ctx: Context, txnId: String, category: String) {
+    // raw + sender ride along so a rejected pick can be asked again
+    fun pick(ctx: Context, txnId: String, category: String, raw: String?, sender: String?) {
         val body = JSONObject().put("txnId", txnId).put("category", category)
-        add(ctx, "pick-" + safe(txnId), PATH_CATEGORY, body.toString(), ExistingWorkPolicy.REPLACE)
+        val extra = JSONObject().putOpt("raw", raw).putOpt("sender", sender)
+        add(ctx, "pick-" + safe(txnId), PATH_CATEGORY, body.toString(), ExistingWorkPolicy.REPLACE, extra)
     }
 
     fun count(ctx: Context): Int = dir(ctx).listFiles { f -> f.name.endsWith(".json") }?.size ?: 0
@@ -58,11 +60,11 @@ object Outbox {
         WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(MODEL_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
-    private fun add(ctx: Context, name: String, path: String, body: String, policy: ExistingWorkPolicy) {
+    private fun add(ctx: Context, name: String, path: String, body: String, policy: ExistingWorkPolicy, extra: JSONObject = JSONObject()) {
         val f = file(ctx, name)
         if (policy == ExistingWorkPolicy.KEEP && f.exists()) return
         val tmp = File(f.parentFile, f.name + ".tmp")
-        tmp.writeText(JSONObject().put("path", path).put("body", body).toString())
+        tmp.writeText(extra.put("path", path).put("body", body).toString())
         tmp.renameTo(f)
         enqueue(ctx, name, policy)
     }

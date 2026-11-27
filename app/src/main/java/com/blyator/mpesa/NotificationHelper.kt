@@ -20,14 +20,15 @@ import androidx.work.ForegroundInfo
  */
 object NotificationHelper {
 
-    private val SLOTS = intArrayOf(R.id.btn_0, R.id.btn_1, R.id.btn_2, R.id.btn_3, R.id.btn_4, R.id.btn_5, R.id.btn_6, R.id.btn_7)
+    private val SLOTS = intArrayOf(R.id.btn_0, R.id.btn_1, R.id.btn_2, R.id.btn_3)
     private const val KEY_NOTIF_ID = 4710
     private const val SYNC_NOTIF_ID = 4711
     private const val SYNC_CHANNEL = "mpesa_fgs"
 
-    fun showSpend(ctx: Context, raw: String, sender: String) {
+    // again: a pick was refused, so always offer buttons
+    fun showSpend(ctx: Context, raw: String, sender: String, again: Boolean = false) {
         val model = ModelStore.load(ctx)
-        val d = model.decide(raw)
+        val d = model.decide(raw).let { if (again) it.copy(category = null, by = null) else it }
         val code = SmsText.code(raw)
         val notifId = Cat.notifId(SmsText.key(sender, raw))
         val label = "${SmsText.formatKsh(SmsText.amount(raw))} · ${displayName(raw, sender, d.counterparty)}"
@@ -38,7 +39,11 @@ object NotificationHelper {
             return
         }
 
-        val title = if (d.by == "people" && d.category != null) "✓ $label → ${d.category.name} (auto)" else label
+        val title = when {
+            again -> "Category removed — pick again · $label"
+            d.by == "people" && d.category != null -> "✓ $label → ${d.category.name} (auto)"
+            else -> label
+        }
         val rv = RemoteViews(ctx.packageName, R.layout.notification_categories)
         rv.setTextViewText(R.id.notif_title, title)
         SLOTS.forEachIndexed { i, id ->
@@ -46,20 +51,19 @@ object NotificationHelper {
             when {
                 i < CatModel.BUTTONS && c != null -> {
                     rv.setViewVisibility(id, View.VISIBLE)
-                    rv.setTextViewText(id, if (c == d.category) "✓ ${c.label}" else c.label)
-                    rv.setOnClickPendingIntent(id, pickIntent(ctx, code, c.name, label, notifId, i))
+                    rv.setTextViewText(id, if (c == d.category) "✓ ${c.shortLabel}" else c.shortLabel)
+                    rv.setOnClickPendingIntent(id, pickIntent(ctx, code, c.name, label, notifId, i, raw, sender))
                 }
                 i == CatModel.BUTTONS -> {
                     rv.setViewVisibility(id, View.VISIBLE)
                     rv.setTextViewText(id, "More…")
-                    rv.setOnClickPendingIntent(id, moreIntent(ctx, code, label, notifId))
+                    rv.setOnClickPendingIntent(id, moreIntent(ctx, code, label, notifId, raw, sender))
                 }
                 else -> rv.setViewVisibility(id, View.GONE)
             }
         }
         val n = base(ctx, title)
             .setStyle(NotificationCompat.DecoratedCustomViewStyle())
-            .setCustomContentView(rv)
             .setCustomBigContentView(rv)
             .setAutoCancel(true)
             .build()
@@ -67,8 +71,8 @@ object NotificationHelper {
     }
 
     // Replace with a short confirmation, then let it time out
-    fun picked(ctx: Context, txnId: String, category: String, label: String, notifId: Int) {
-        Outbox.pick(ctx, txnId, category)
+    fun picked(ctx: Context, txnId: String, category: String, label: String, notifId: Int, raw: String?, sender: String?) {
+        Outbox.pick(ctx, txnId, category, raw, sender)
         val title = if (label.isBlank()) "✓ $category" else "✓ $label → $category"
         notify(ctx, notifId, base(ctx, title).setTimeoutAfter(3000).setAutoCancel(true).build())
     }
@@ -127,21 +131,25 @@ object NotificationHelper {
         return PendingIntent.getActivity(ctx, notifId, view, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    private fun pickIntent(ctx: Context, txnId: String, category: String, label: String, notifId: Int, slot: Int): PendingIntent {
+    private fun pickIntent(ctx: Context, txnId: String, category: String, label: String, notifId: Int, slot: Int, raw: String, sender: String): PendingIntent {
         val intent = Intent(Cat.ACTION_PICK).setClass(ctx, CategoryActionReceiver::class.java)
             .putExtra(Cat.EX_TXN, txnId)
             .putExtra(Cat.EX_CATEGORY, category)
             .putExtra(Cat.EX_LABEL, label)
             .putExtra(Cat.EX_NOTIF_ID, notifId)
+            .putExtra(Cat.EX_RAW, raw)
+            .putExtra(Cat.EX_SENDER, sender)
         return PendingIntent.getBroadcast(ctx, notifId * 31 + slot, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    private fun moreIntent(ctx: Context, txnId: String, label: String, notifId: Int): PendingIntent {
+    private fun moreIntent(ctx: Context, txnId: String, label: String, notifId: Int, raw: String, sender: String): PendingIntent {
         val intent = Intent(ctx, PickerActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
             .putExtra(Cat.EX_TXN, txnId)
             .putExtra(Cat.EX_LABEL, label)
             .putExtra(Cat.EX_NOTIF_ID, notifId)
+            .putExtra(Cat.EX_RAW, raw)
+            .putExtra(Cat.EX_SENDER, sender)
         return PendingIntent.getActivity(ctx, notifId, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 

@@ -12,7 +12,8 @@ class CategoryActionReceiver : BroadcastReceiver() {
         val category = intent.getStringExtra(Cat.EX_CATEGORY) ?: return
         NotificationHelper.picked(
             context.applicationContext, txnId, category,
-            intent.getStringExtra(Cat.EX_LABEL).orEmpty(), intent.getIntExtra(Cat.EX_NOTIF_ID, Cat.notifId(txnId))
+            intent.getStringExtra(Cat.EX_LABEL).orEmpty(), intent.getIntExtra(Cat.EX_NOTIF_ID, Cat.notifId(txnId)),
+            intent.getStringExtra(Cat.EX_RAW), intent.getStringExtra(Cat.EX_SENDER)
         )
     }
 }

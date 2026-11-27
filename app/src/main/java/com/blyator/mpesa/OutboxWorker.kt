@@ -26,19 +26,27 @@ class OutboxWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
             return Result.failure()
         }
 
-        return when {
-            reply.code in 200..299 -> {
-                if (item.getString("path") == Outbox.PATH_INGEST) Outbox.saveSuggestion(applicationContext, name.removePrefix("post-"), reply.body)
+        val path = item.getString("path")
+        return when (Delivery.decide(path, reply.code)) {
+            Delivery.Action.DONE -> {
+                if (path == Outbox.PATH_INGEST) Outbox.saveSuggestion(applicationContext, name.removePrefix("post-"), reply.body)
                 done(f, text)
                 Outbox.refreshModel(applicationContext)
                 Result.success()
             }
-            reply.code == 401 -> {
+            Delivery.Action.STOP -> {
                 NotificationHelper.keyRejected(applicationContext)
                 Result.failure()
             }
-            reply.code == 408 || reply.code == 429 || reply.code >= 500 -> Result.retry()
-            else -> {
+            Delivery.Action.RETRY -> Result.retry()
+            Delivery.Action.ASK_AGAIN -> {
+                done(f, text)
+                ModelStore.fetch(applicationContext)
+                val raw = item.optString("raw")
+                if (raw.isNotEmpty()) NotificationHelper.showSpend(applicationContext, raw, item.optString("sender"), again = true)
+                Result.failure()
+            }
+            Delivery.Action.DROP -> {
                 Log.w(TAG, "$name dropped: http ${reply.code}")
                 done(f, text)
                 Result.failure()
@@ -56,5 +64,18 @@ class OutboxWorker(ctx: Context, params: WorkerParameters) : Worker(ctx, params)
     companion object {
         const val NAME = "name"
         const val TAG = "MPESA"
+    }
+}
+
+// What to do with a server answer; pure so it can be unit tested
+object Delivery {
+    enum class Action { DONE, STOP, RETRY, ASK_AGAIN, DROP }
+
+    fun decide(path: String, code: Int): Action = when {
+        code in 200..299 -> Action.DONE
+        code == 401 -> Action.STOP
+        code == 408 || code == 429 || code >= 500 -> Action.RETRY
+        code == 400 && path == Outbox.PATH_CATEGORY -> Action.ASK_AGAIN
+        else -> Action.DROP
     }
 }
