@@ -5,6 +5,12 @@ import org.json.JSONObject
 
 data class Choice(val name: String, val emoji: String?) {
     val label: String get() = if (emoji.isNullOrBlank()) name else "$emoji $name"
+
+    // Button text: long names keep the first word; a still-long word drops the emoji to fit
+    val shortLabel: String get() {
+        val n = if (name.length > 10 && ' ' in name) name.substringBefore(' ') else name
+        return if (emoji.isNullOrBlank() || n.length > 10) n else "$emoji $n"
+    }
 }
 
 // Offline copy of GET /api/categories/model
@@ -48,18 +54,17 @@ data class CatModel(
         val cp = counterparty(text)
         val ranked = rank(SmsText.kind(text), cp)
         val rule = cp?.let { rules[it] }?.let(::choice)
-        if (rule != null) return Decision(cp, rule, "rule", emptyList())
+        if (rule != null) return Decision(cp, rule, "rule", ranked)
         val guess = cp?.let { people[it]?.firstOrNull() }?.let(::choice)?.takeIf { it in ranked }
-        val top = (listOfNotNull(guess) + ranked.filter { it != guess }).take(BUTTONS)
-        return Decision(cp, guess, if (guess != null) "people" else null, top)
+        return Decision(cp, guess, if (guess != null) "people" else null, listOfNotNull(guess) + ranked.filter { it != guess })
     }
 
     companion object {
         const val RECEIVE = "receive"
-        const val BUTTONS = 7
+        const val BUTTONS = 3
 
         val FALLBACK: CatModel = listOf(
-            "Food" to "🍽️", "Shopping" to "🛒", "Bar & Drinks" to "🍻", "Fare" to "🚌", "Bills" to "🧾", "Airtime & Data" to "📱",
+            "Food & Groceries" to "🍽️", "Shopping" to "🛒", "Bar & Drinks" to "🍻", "Fare" to "🚌", "Bills" to "🧾", "Airtime & Data" to "📱",
             "Transfer" to "👤", "Family" to "👪", "Entertainment" to "🎬", "Investment" to "📈", "Other" to "💸",
         ).map { Choice(it.first, it.second) }.let { CatModel(null, it, emptyMap(), emptyMap(), emptyMap(), it.map(Choice::name)) }
 
@@ -88,7 +93,10 @@ data class CatModel(
 }
 
 // by: "rule" = success only, "people" = guess plus buttons, null = buttons only
-data class Decision(val counterparty: String?, val category: Choice?, val by: String?, val buttons: List<Choice>)
+// ordered: guess first, then ranked; the picker lists all of it
+data class Decision(val counterparty: String?, val category: Choice?, val by: String?, val ordered: List<Choice>) {
+    val buttons: List<Choice> get() = if (by == "rule") emptyList() else ordered.take(CatModel.BUTTONS)
+}
 
 // Conditional GET outcome for the cached model
 object ModelFetch {

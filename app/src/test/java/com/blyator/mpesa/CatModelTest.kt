@@ -74,7 +74,7 @@ class CatModelTest {
     @Test fun decidePeopleGuessFirst() {
         val d = m.decide("TKA1ABCDEF Confirmed. Ksh100.00 sent to JOHN NJIHIA on 16/9/26 at 7:42 PM.")
         assertEquals("Family", d.category?.name)
-        assertEquals(listOf("Family", "Transfer", "Food"), d.buttons.take(3).map { it.name })
+        assertEquals(listOf("Family", "Transfer", "Food"), d.buttons.map { it.name })
     }
 
     @Test fun decideNone() {
@@ -82,21 +82,27 @@ class CatModelTest {
         assertNull(d.by)
         assertNull(d.category)
         assertEquals(listOf("Food", "Transport"), d.buttons.take(2).map { it.name })
-        assertEquals(7, d.buttons.size)
+        assertEquals(3, d.buttons.size)
+        assertEquals(8, d.ordered.size)
     }
 
     @Test fun fallbackMirrorsSeed() {
         val f = CatModel.FALLBACK
         assertEquals(
-            listOf("🍽️ Food", "🛒 Shopping", "🍻 Bar & Drinks", "🚌 Fare", "🧾 Bills", "📱 Airtime & Data", "👤 Transfer",
+            listOf("🍽️ Food & Groceries", "🛒 Shopping", "🍻 Bar & Drinks", "🚌 Fare", "🧾 Bills", "📱 Airtime & Data", "👤 Transfer",
                 "👪 Family", "🎬 Entertainment", "📈 Investment", "💸 Other"),
             f.categories.map { it.label }
         )
-        assertEquals("🍽️ Food", f.categories.first().label)
+        assertEquals("🍽️ Food & Groceries", f.categories.first().label)
         assertEquals("💸 Other", f.categories.last().label)
         assertEquals("🍻 Bar & Drinks", f.choice("bar & drinks")?.label)
         val d = f.decide("TKA1ABCDEF Confirmed. Ksh300.00 paid to JAVA HOUSE. on 7/11/26")
-        assertEquals(listOf("Food", "Shopping", "Bar & Drinks", "Fare", "Bills", "Airtime & Data", "Transfer"), d.buttons.map { it.name })
+        assertEquals(listOf("Food & Groceries", "Shopping", "Bar & Drinks"), d.buttons.map { it.name })
+        assertEquals(11, d.ordered.size)
+        assertEquals(listOf("🍽️ Food", "🛒 Shopping", "🍻 Bar"), d.buttons.map { it.shortLabel })
+        assertEquals("📱 Airtime", f.choice("airtime & data")?.shortLabel)
+        assertEquals("Entertainment", f.choice("entertainment")?.shortLabel)
+        assertEquals("📈 Investment", f.choice("investment")?.shortLabel)
     }
 
     @Test fun etagHelpers() {

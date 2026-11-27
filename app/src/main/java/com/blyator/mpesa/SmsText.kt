@@ -14,6 +14,7 @@ object SmsText {
     private val AIRTEL_CONFIRMED = Regex("^(\\w+) Confirmed\\.", IC)
     private val KSH = Regex("Ksh ?([\\d,]+(?:\\.\\d{1,2})?)", IC)
     private val SPACE = Regex("\\s+")
+    private val PHONE = Regex("\\b(?:\\+?254|0)?[17]\\d{8}\\b|\\b0\\d{3}\\*{3}\\d{3}\\b")
 
     private val SKIP = Regex(
         "do not have sufficient funds|insufficient funds|failed|Your account balance was|You have cancelled the transaction|" +
@@ -68,7 +69,8 @@ object SmsText {
             "for account" in s -> "paybill"
             "paid to" in s -> "till"
             "airtime" in s || "bundle" in s -> "airtime"
-            "sent to" in s -> "person"
+            // Pochi (no number) orders like a till
+            "sent to" in s -> if (PHONE.containsMatchIn(s)) "person" else "till"
             else -> null
         }
     }

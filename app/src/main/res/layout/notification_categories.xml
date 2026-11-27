@@ -2,17 +2,14 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="12dp">
+    android:orientation="vertical">
 
     <TextView
         android:id="@+id/notif_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textStyle="bold"
-        android:textSize="15sp"
-        android:maxLines="1"
-        android:ellipsize="end"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title"
+        android:maxLines="2"
         android:text="M-PESA" />
 
     <LinearLayout
@@ -25,17 +22,5 @@
         <TextView android:id="@+id/btn_1" style="@style/CatBtn" />
         <TextView android:id="@+id/btn_2" style="@style/CatBtn" />
         <TextView android:id="@+id/btn_3" style="@style/CatBtn" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_marginTop="6dp"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal">
-
-        <TextView android:id="@+id/btn_4" style="@style/CatBtn" />
-        <TextView android:id="@+id/btn_5" style="@style/CatBtn" />
-        <TextView android:id="@+id/btn_6" style="@style/CatBtn" />
-        <TextView android:id="@+id/btn_7" style="@style/CatBtn" />
     </LinearLayout>
 </LinearLayout>

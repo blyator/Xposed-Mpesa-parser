@@ -56,6 +56,8 @@ class SmsTextTest {
         assertEquals("till", SmsText.kind(till))
         assertEquals("paybill", SmsText.kind(paybill))
         assertEquals("person", SmsText.kind(person))
+        assertEquals("person", SmsText.kind("ABCD123456. Ksh 500.00 sent to JOHN 712345678 on 1/1/26 at 1:00 PM. Bal: Ksh 100.00"))
+        assertEquals("till", SmsText.kind("TKA1ABCDEF Confirmed. Ksh100.00 sent to JOHN  NJIHIA on 16/9/26 at 7:42 PM. New M-PESA balance is Ksh83.51."))
         assertEquals("airtime", SmsText.kind("TKA1ABCDEF Confirmed. You bought Ksh20.00 of airtime on 1/1/26"))
         assertNull(SmsText.kind(received))
     }
