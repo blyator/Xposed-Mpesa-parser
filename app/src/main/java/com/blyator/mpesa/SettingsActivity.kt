@@ -25,6 +25,8 @@ class SettingsActivity : Activity() {
     private lateinit var result: TextView
     private lateinit var offline: TextView
     private lateinit var status: TextView
+    private lateinit var sync: Button
+    private lateinit var syncNote: TextView
     private val main = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,6 +43,9 @@ class SettingsActivity : Activity() {
         findViewById<TextView>(R.id.host).text = Uri.parse(BuildConfig.SERVER_URL).host
         save.setOnClickListener { save() }
         findViewById<Button>(R.id.change_key).setOnClickListener { showForm("") }
+        sync = findViewById(R.id.sync)
+        syncNote = findViewById(R.id.sync_note)
+        sync.setOnClickListener { sync() }
 
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
@@ -98,6 +103,29 @@ class SettingsActivity : Activity() {
         }
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == SMS_REQUEST && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) sync()
+    }
+
+    private fun sync() {
+        if (checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.READ_SMS), SMS_REQUEST)
+            return
+        }
+        sync.isEnabled = false
+        syncNote.text = "Syncing…"
+        val ctx = applicationContext
+        Thread {
+            val ok = runCatching { Inbox.queueAll(ctx) }.isSuccess
+            main.post {
+                if (isDestroyed) return@post
+                sync.isEnabled = true
+                syncNote.text = if (ok) "Done" else "Couldn't read texts"
+                refresh()
+            }
+        }.start()
+    }
+
     private fun showForm(message: String) {
         connected.visibility = View.GONE
         form.visibility = View.VISIBLE
@@ -118,5 +146,9 @@ class SettingsActivity : Activity() {
         val n = Outbox.count(this)
         status.text = if (n > 0) "$n waiting to upload" else ""
         status.visibility = if (n > 0) View.VISIBLE else View.GONE
+    }
+
+    companion object {
+        private const val SMS_REQUEST = 2
     }
 }
